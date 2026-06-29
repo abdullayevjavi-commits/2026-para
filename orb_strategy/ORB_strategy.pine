@@ -1,0 +1,53 @@
+//@version=5
+// EUR/USD Opening Range Breakout (ORB) — Kiro tahlili (2000-2026)
+// NORMAL:   oyna 11:30-13:30 GMT+5, RR 1:1.5
+// AGRESSIV: oyna 15:30-18:30 GMT+5, RR 1:2.0
+// Siljishsiz (DST kerak emas). Vaqt zonasi: GMT+5. Timeframe: M1.
+strategy("ORB EUR/USD (Kiro)", overlay=true, pyramiding=100,
+     calc_on_order_fills=true, default_qty_type=strategy.fixed, default_qty_value=1)
+
+tzMode  = input.string("GMT+5", "Vaqt zonasi", options=["GMT+5","GMT+3","GMT+0","exchange"])
+boxSess = input.session("1130-1330", "Quti (box) oynasi  [11:30-13:30 normal / 15:30-18:30 agressiv]")
+rr      = input.float(1.5, "TP nisbati (R)  [1.5 normal / 2.0 agressiv]", step=0.1)
+tz = tzMode == "exchange" ? syminfo.timezone : tzMode
+
+inSess  = not na(time(timeframe.period, boxSess, tz))
+newDay  = inSess and not inSess[1]
+sessEnd = not inSess and inSess[1]
+
+var float bHi = na
+var float bLo = na
+var bool  armed = false
+var bool  doneToday = false
+var int   dayId = 0
+
+if newDay
+    bHi := high
+    bLo := low
+    armed := false
+    doneToday := false
+if inSess
+    bHi := math.max(nz(bHi, high), high)
+    bLo := math.min(nz(bLo, low), low)
+if sessEnd
+    armed := true
+    dayId += 1
+
+R = nz(bHi) - nz(bLo)
+
+// Har kun BIR marta: buzilishda kirish. Eski savdo ochiq bo'lsa ham yangisi qo'shiladi.
+if armed and not inSess and not doneToday and R > 0
+    if high >= bHi
+        id = "L" + str.tostring(dayId)
+        strategy.entry(id, strategy.long)
+        strategy.exit("x" + id, id, stop=bLo, limit=bHi + R * rr)
+        doneToday := true
+    else if low <= bLo
+        id = "S" + str.tostring(dayId)
+        strategy.entry(id, strategy.short)
+        strategy.exit("x" + id, id, stop=bHi, limit=bLo - R * rr)
+        doneToday := true
+
+bgcolor(inSess ? color.new(color.blue, 90) : na)
+plot(armed and not inSess ? bHi : na, "Box High", color.green, style=plot.style_linebr)
+plot(armed and not inSess ? bLo : na, "Box Low",  color.red,   style=plot.style_linebr)
